@@ -103,6 +103,8 @@ th:first-child, td:first-child { text-align: left; } th { color: var(--muted); f
 .cal .h { min-height: 0; background: none; border: 0; text-align: center; color: var(--muted); }
 .cal .x { opacity: .45; } .cal .today { outline: 2px solid var(--accent); }
 .cal .chip { display: block; white-space: normal; margin: 3px 0; cursor: pointer; text-align: left; border: 0; width: 100%; font-family: inherit; }
+.loose { margin-bottom: 10px; }
+.loose summary { cursor: pointer; font-weight: 600; }
 .daylist h3 { font-size: calc(14px * var(--s)); margin: 14px 0 4px; color: var(--muted); font-weight: 600; }
 .note { border-left: 3px solid var(--accent); padding-left: 10px; color: var(--muted); font-size: calc(14px * var(--s)); margin: 8px 0; }
 .cmt { background: var(--ground); border-radius: 10px; padding: 8px 10px; margin: 6px 0; font-size: calc(14px * var(--s)); }
@@ -940,11 +942,16 @@ function socialsView() {
   ]);
 }
 function socialsList(posts) {
-  const sorted = posts.slice().sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
-  if (!sorted.length) return el('p', { class: 'muted', text: 'Nothing matches.' });
+  if (!posts.length) return el('p', { class: 'muted', text: 'Nothing matches.' });
+  /* no date yet, and concepts (ideas), go in a folded section at the top; everything else is newest first */
+  const loose = posts.filter(p => !p.date || p.stage === 'idea').sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const dated = posts.filter(p => p.date && p.stage !== 'idea').sort((a, b) => b.date.localeCompare(a.date));
   const byDay = {};
-  sorted.forEach(p => { (byDay[p.date || ''] = byDay[p.date || ''] || []).push(p); });
-  return el('div', { class: 'card daylist' }, Object.keys(byDay).map(d => el('div', {}, [el('h3', { text: d ? fmtDate(d, true) : 'No date yet' })].concat(byDay[d].map(p => postLine(p, null))))));
+  dated.forEach(p => { (byDay[p.date] = byDay[p.date] || []).push(p); });
+  const looseBox = loose.length ? el('details', { class: 'card loose', open: S.looseOpen ? true : false, ontoggle: e => { S.looseOpen = e.target.open; } }, [
+    el('summary', { text: 'No date yet and concepts (' + loose.length + ')' }),
+    el('div', { class: 'daylist' }, loose.map(p => postLine(p, null)))]) : '';
+  return el('div', {}, [looseBox, dated.length ? el('div', { class: 'card daylist' }, Object.keys(byDay).sort().reverse().map(d => el('div', {}, [el('h3', { text: fmtDate(d, true) })].concat(byDay[d].map(p => postLine(p, null)))))) : '']);
 }
 function socialsCal(posts, from) {
   const t = todayIso();
