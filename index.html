@@ -103,6 +103,17 @@ th:first-child, td:first-child { text-align: left; } th { color: var(--muted); f
 .cal .h { min-height: 0; background: none; border: 0; text-align: center; color: var(--muted); }
 .cal .x { opacity: .45; } .cal .today { outline: 2px solid var(--accent); }
 .cal .chip { display: block; white-space: normal; margin: 3px 0; cursor: pointer; text-align: left; border: 0; width: 100%; font-family: inherit; }
+.gsec { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; margin: 8px 0; padding: 0 14px; }
+.gsec summary { cursor: pointer; font-weight: 600; padding: 12px 0; }
+.gsec .gbody { padding: 0 0 12px; display: grid; gap: 8px; }
+.gsec .gbody p, .gsec .gbody ul, .gsec .gbody ol { margin: 0; }
+.gsec .gbody ul, .gsec .gbody ol { padding-left: 20px; }
+.gtable { min-width: 640px; width: 100%; border-collapse: collapse; font-size: calc(13px * var(--s)); }
+.gtable th, .gtable td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+.gtable th { color: var(--muted); font-weight: 600; }
+.gtable th:first-child, .gtable td:first-child { position: sticky; left: 0; background: var(--paper); }
+.gquiz button { display: block; width: 100%; text-align: left; margin: 4px 0; }
+.gnote { border: 1px dashed var(--line); border-radius: 10px; padding: 8px 10px; }
 .loose { margin-bottom: 10px; }
 .loose summary { cursor: pointer; font-weight: 600; }
 .daylist h3 { font-size: calc(14px * var(--s)); margin: 14px 0 4px; color: var(--muted); font-weight: 600; }
@@ -286,7 +297,7 @@ function readRoute() {
   const q = new URLSearchParams(location.search).get('c');
   if (q) return { page: 'campaign', tag: '#' + q.replace(/^#/, '') };
   if (h.startsWith('c/')) return { page: 'campaign', tag: '#' + h.slice(2) };
-  if (['socials', 'inbox', 'campaigns'].includes(h)) return { page: h };
+  if (['socials', 'inbox', 'campaigns', 'guide'].includes(h)) return { page: h };
   return { page: 'campaigns' };
 }
 function go(page, tag) {
@@ -377,11 +388,12 @@ function render() {
     el('button', { type: 'button', 'aria-current': r.page === 'campaigns' || r.page === 'campaign' ? 'page' : false, title: 'Campaigns', 'aria-label': 'Campaigns', onclick: () => go('campaigns') }, IW('flag', 'Campaigns')),
     el('button', { type: 'button', 'aria-current': r.page === 'socials' ? 'page' : false, title: 'Socials', 'aria-label': 'Socials', onclick: () => go('socials') }, IW('cal', 'Socials')),
     el('button', { type: 'button', 'aria-current': r.page === 'inbox' ? 'page' : false, title: 'Inbox', 'aria-label': 'Inbox' + (inboxN ? ' (' + inboxN + ' unread)' : ''), onclick: () => go('inbox') }, IW('inbox', 'Inbox').concat(inboxN ? [el('span', { class: 'badge', text: inboxN })] : [])),
+    el('button', { type: 'button', 'aria-current': r.page === 'guide' ? 'page' : false, title: 'How it works', 'aria-label': 'How it works', onclick: () => go('guide') }, IW('notebook', 'How it works')),
   ]);
   const top = el('div', { class: 'top' }, [el('div', {}, [el('div', { class: 'brand', text: 'KP Comms' }), el('div', { class: 'small muted', text: 'Kia ora ' + (S.me.name || S.me.email) + (S.refreshing ? ' · updating…' : '') })]), nav]);
   let body;
   try {
-    body = r.page === 'campaign' ? campaignView(r.tag) : r.page === 'socials' ? socialsView() : r.page === 'inbox' ? inboxView() : campaignsView();
+    body = r.page === 'campaign' ? campaignView(r.tag) : r.page === 'socials' ? socialsView() : r.page === 'inbox' ? inboxView() : r.page === 'guide' ? guideView() : campaignsView();
   } catch (e) { body = el('p', { class: 'error', text: 'Something went wrong showing this page: ' + e.message }); }
   app.replaceChildren(top, S.loadErr ? el('p', { class: 'error', text: S.loadErr }) : '', body,
     el('footer', { class: 'foot' }, ['KP Comms · ', el('button', { type: 'button', onclick: () => snakeOpen('break') }, 'Need a break? Play snake')]));
@@ -666,7 +678,10 @@ function saveRow(saveText, onSave, close) {
   return el('div', { class: 'row' }, [b, el('button', { class: 'btn', type: 'button', text: 'Cancel', onclick: () => close() })]);
 }
 
-function openSuggest(c, p, startMode) {
+function openSuggest(c, p, startMode, startTag) {
+  /* opened from the Socials page: pick a campaign, or none / not sure */
+  const campSel = !p && !c ? el('select', { 'aria-label': 'Campaign' }, [el('option', { value: '', text: 'No campaign / not sure yet' })].concat(S.D.campaigns.filter(x => canEdit(x)).sort((a, b) => (isFinished(a) - isFinished(b)) || a.name.localeCompare(b.name)).map(x => el('option', { value: x.tag, text: x.name + (isFinished(x) ? ' (finished)' : '') })))) : null;
+  if (campSel && startTag) campSel.value = startTag;
   let mode = startMode || (p && p.reported ? 'report' : 'suggest');
   const chans = new Set(p ? p.channels.map(ch => BASE(ch.channel)).filter(Boolean) : []);
   const links = {}, types = {};
@@ -686,13 +701,13 @@ function openSuggest(c, p, startMode) {
   let close;
   const save = b => {
     const s = { mode, title: title.value, details: details.value, date: date.value, files: files.value, channels: Array.from(chans), links, types };
-    (p ? act(null, 'editSuggestion', [p.id, s], 'Saved') : act(null, 'suggest', [c.tag, s], mode === 'report' ? 'Post reported to the comms team' : 'Suggestion sent to the comms team'))
+    (p ? act(null, 'editSuggestion', [p.id, s], 'Saved') : act(null, 'suggest', [campSel ? campSel.value : c.tag, s], mode === 'report' ? 'Post reported to the comms team' : 'Suggestion sent to the comms team'))
       .then(() => close()).catch(e => { showErr(err, e.message); lock(b, false); });
   };
   const isR = mode === 'report';
   close = modal(p ? (isR ? 'Edit reported post' : 'Edit suggestion') : (isR ? 'Report a post' : 'Suggest a post'), [
-    el('div', { class: 'row', style: 'justify-content:space-between' }, [el('span', { class: 'small muted', text: 'For: ' + c.name }),
-      el('button', { class: 'btn link small', type: 'button', text: isR ? 'Switch to suggest a post' : 'Already posted it? Switch to report a post', onclick: () => { close(); openSuggest(c, p, isR ? 'suggest' : 'report'); } })]),
+    el('div', { class: 'row', style: 'justify-content:space-between' }, [campSel ? field('Campaign', campSel, 'Not sure which one? Leave it on “No campaign”. The comms team will file it.') : el('span', { class: 'small muted', text: 'For: ' + (c ? c.name : 'no campaign yet') }),
+      el('button', { class: 'btn link small', type: 'button', text: isR ? 'Switch to suggest a post' : 'Already posted it? Switch to report a post', onclick: () => { close(); openSuggest(c, p, isR ? 'suggest' : 'report', campSel ? campSel.value : ''); } })]),
     isR ? el('p', { class: 'small muted', style: 'margin:0', text: 'For a post that’s already out (e.g. posted straight from Meta). Once the comms team accepts it, it goes into Socials as out, and the next import adds its figures.' }) : '',
     field(isR ? 'Post title or first line' : 'What’s the post about?', title), field(isR ? 'Notes' : 'Details', details), field(isR ? 'Date it went out' : 'When (roughly)', date),
     el('div', { class: 'small muted', text: isR ? 'Where it went out' : 'Where (pick any; leave all off if you’re not sure)' }), pick, perCh,
@@ -922,7 +937,8 @@ function socialsView() {
     .map(([v, w]) => [v, w + ' (' + posts.filter(p => (v === 'overdue' ? p.date && p.date < t && ['planned', 'hold', 'suggested'].includes(p.stage) : p.stage === v)).length + ')']);
   const isList = S.sv === 'list';
   return el('section', {}, [
-    el('h1', { text: 'Socials' }),
+    el('div', { class: 'row', style: 'justify-content:space-between;align-items:center' }, [el('h1', { text: 'Socials' }),
+      el('button', { class: 'btn sug', type: 'button', title: 'New post', 'aria-label': 'New post', onclick: () => openSuggest(null, null) }, IW('megaphone', 'New post'))]),
     el('div', { class: 'filters' }, [
       el('button', { type: 'button', 'aria-label': isList ? 'Show as calendar' : 'Show as list', title: isList ? 'Show as calendar' : 'Show as list', onclick: () => { S.sv = isList ? 'cal' : 'list'; store.set('SocView', S.sv); render(); } }, [L(isList ? 'cal' : 'list', isList ? 'Calendar' : 'List')]),
       rangeSel,
@@ -982,6 +998,150 @@ function socialsCal(posts, from) {
   ]);
 }
 
+/* ------------------------------------------------ how it works (guide) */
+/* People the comms team has pre-approved to do everything themselves (mode 1). Change this list as people are approved. */
+const PREAPPROVED = ['Erin'];
+
+function guideView() {
+  const P = t => el('p', { text: t });
+  const UL = items => el('ul', {}, items.map(t => el('li', typeof t === 'string' ? { text: t } : {}, typeof t === 'string' ? [] : t)));
+  const OL = items => el('ol', {}, items.map(t => el('li', { text: t })));
+  const B = (lead, rest) => [el('b', { text: lead }), rest];
+  const go2 = (page, label) => el('button', { class: 'btn sm', type: 'button', onclick: () => go(page), text: label });
+  const note = t => el('div', { class: 'gnote small', text: t });
+  const open = S.guideOpen = S.guideOpen || {};
+  const sec = (id, title, body) => el('details', { class: 'gsec', open: open[id] ? true : false, ontoggle: e => { open[id] = e.target.open; } }, [el('summary', { text: title }), el('div', { class: 'gbody' }, body)]);
+
+  /* the four modes */
+  const you = 'You', us = 'Comms';
+  const rows = [
+    ['Write the words', you, you, you + ' (bullets or copy)', us],
+    ['Photos and videos', you, you, you + ' (the real thing, if you can)', us + ' (generic KP or stock if none)'],
+    ['Build the post', you, you, us, us],
+    ['Approve it', you + ' (pre-approved)', us + ' (Accept in the Inbox)', us, us],
+    ['Schedule and post', you, you + ' or ' + us, us, us],
+    ['Boosts and ads', 'Ask comms', us, us, us],
+    ['Log it in the app', you, you + ' (Suggest a post)', us, us],
+    ['Figures', us + ' (monthly import)', us + ' (monthly import)', us + ' (monthly import)', us + ' (monthly import)'],
+  ];
+  const modesTable = el('div', { style: 'overflow-x:auto' }, el('table', { class: 'gtable' }, [
+    el('thead', {}, el('tr', {}, ['', '1. You do it all', '2. You prepare, we approve', '3. You send the raw material', '4. We do it all'].map(h => el('th', { text: h })))),
+    el('tbody', {}, rows.map(r => el('tr', {}, r.map((v, i) => i ? el('td', { text: v }) : el('td', {}, el('b', { text: v })))))),
+  ]));
+
+  /* which mode? */
+  const ans = [null, null, null, null], result = el('div', { class: 'card', style: 'display:none' });
+  const qs = [
+    ['Who is best placed to write about it?', ['I know it best and I’m happy to write it', 'I know it best, but I’d like help with the words', 'I’d rather someone else wrote it']],
+    ['How much time can you give it?', ['A bit each week', 'A few hours up front, then little', 'Almost none']],
+    ['Is it funder-reported or sensitive?', ['No, it’s routine', 'Somewhat', 'Yes']],
+    ['Will you be getting photos and videos anyway?', ['Yes, and they’ll be good', 'Some', 'No, or not sure']],
+  ];
+  const showResult = () => {
+    if (ans.some(a => a === null)) return;
+    const avg = (ans[0] + ans[1] + ans[2]) / 3;
+    let m = avg < 0.5 ? 1 : avg < 1.2 ? 2 : avg < 1.8 ? 3 : 4;
+    const kids = [];
+    if (m === 1 && !PREAPPROVED.length) m = 2;
+    if (m === 1) kids.push(P('Mode 1 (you do it all) is only for people the comms team has pre-approved: currently ' + PREAPPROVED.join(', ') + '. If that isn’t you yet, use mode 2: prepare the whole post and suggest it, and we’ll approve it.'));
+    if (m === 3 && ans[3] === 2) { m = 4; kids.push(P('Mode 3 needs photos or videos from you. With none, we’d be using generic KP or stock images, so mode 4 is the honest fit. If you can capture even a few real photos, mode 3 is better.')); }
+    else if (ans[3] === 2) kids.push(P('Heads up: with no photos or videos from you, we may have to use generic KP or stock images. That’s fine sometimes, but real images and videos are better, so try to capture a few.'));
+    const names = { 1: 'Mode 1: you do it all', 2: 'Mode 2: you prepare, we approve', 3: 'Mode 3: you send the raw material, we make it', 4: 'Mode 4: we do it all' };
+    result.replaceChildren(el('b', { text: 'Suggested: ' + names[m] }), ...kids, el('p', { class: 'small muted', text: 'A starting point only. Talk to the comms team to confirm.' }));
+    result.style.display = '';
+  };
+  const quiz = el('div', { class: 'gquiz' }, qs.map(([q, opts], qi) => el('div', {}, [el('p', { style: 'margin-top:8px' }, el('b', { text: (qi + 1) + '. ' + q }))].concat(opts.map((o, oi) => el('button', {
+    class: 'btn', type: 'button', 'aria-pressed': ans[qi] === oi ? 'true' : 'false', text: o,
+    onclick: e => { ans[qi] = oi; Array.from(e.target.parentNode.querySelectorAll('button')).forEach((b, j) => b.setAttribute('aria-pressed', j === oi ? 'true' : 'false')); showResult(); },
+  }))))).concat([result]));
+
+  const sections = [
+    ['modes', 'Who does what: the four modes, and how we work', [
+      P('Every project or campaign sits in one of four modes. They differ in how much you do yourself and how much the comms team does. All four have the same house rules at the bottom.'),
+      modesTable,
+      UL([
+        B('Mode 1, you do it all. ', 'Only for people the comms team has pre-approved (currently ' + (PREAPPROVED.join(', ') || 'nobody') + '). You write, build, schedule and post, and log it in Socials or with “Report a post”.'),
+        B('Mode 2, you prepare, we approve. ', 'You prepare the whole post (words, images, channels, date) and send it with “Suggest a post”. We approve it in the Inbox. Then you schedule it, or we do. Say which in the details.'),
+        B('Mode 3, you send the raw material. ', 'You send photos or videos plus a few bullet points or some copy. We turn it into a proper post and schedule it.'),
+        B('Mode 4, we do it all. ', 'You tell us the key facts and dates. We plan, create, schedule, post and report.'),
+      ]),
+      el('b', { text: 'House rules, in every mode' }),
+      UL([
+        'Blanka or Dan pick up suggested posts, and whoever gets there first does it.',
+        'We don’t wait on a team member’s approval. The comms team signs off its own work. Leave a comment if you want something changed, and we’ll look at it.',
+        'Real photos and videos are better than generic ones. If you don’t send any, we may use generic KP or stock images. That’s fine sometimes, not always.',
+        'Figures come from a monthly import (below), not from you typing them in.',
+      ]),
+      note('Not sure which mode fits your project? Open “Which mode fits my project?” just below.'),
+    ]],
+    ['quiz', 'Which mode fits my project?', [P('Four questions. It suggests a mode; the comms team confirms.'), quiz]],
+    ['start', 'Start a new campaign', [
+      OL(['Go to Campaigns and tap “New campaign” (the + at the top).', 'Give it a name. This makes its # tag, e.g. “Spring Planting” becomes #SpringPlanting.', 'Add the start and end dates, who’s working on it (names and emails) and, if you have them, a brief and a folder link. You’re added to it automatically.', 'Tap “Add campaign”. It opens straight away.', 'Next, set its KPIs (see “Set KPIs and add progress”) and agree a mode with the comms team (see “Who does what”).']),
+      P('Not sure it’s a campaign yet? Don’t start one. Send a post with no campaign (see “One-off posts and requests”) and the comms team will sort it.'),
+      go2('campaigns', 'Go to Campaigns'),
+    ]],
+    ['edit', 'Edit my campaign', [
+      P('Open the campaign from the Campaigns page. If you’re one of its people (or on the comms team) you’ll see these buttons:'),
+      UL([B('Edit KPIs: ', 'what you’re measuring, with targets, and any link to where the real numbers live.'), B('Add KPI progress: ', 'record what’s happened so far.'), B('Brief & folder: ', 'what the campaign is for, plus your photo and file folder and any Shift Lab link.'), B('Suggest a post: ', 'put a post forward.'), B('Share link: ', 'a link and QR code to open the campaign.')]),
+      P('Dates and the list of people are set in the KP Socials Tracker sheet (Campaigns tab). Ask the comms team if they need changing.'),
+    ]],
+    ['kpis', 'Set KPIs and add progress', [
+      P('A KPI is one thing you’re keeping track of. Pick the type that fits:'),
+      UL(['Count: people, plants, murals…', 'Money: materials, travel, printing…', 'Hours', 'Percent', 'Milestone: done or not done', 'Qualitative: feedback, quotes and comments, with no number. Each comment is an entry, and you can tag entries by sub-theme (e.g. youth, volunteers) so one KPI covers it all.']),
+      P('Use “Add KPI progress” to record an update. For numbers you can add to the total or enter the new total. For qualitative KPIs, type the comment or quote, who said it, a tag and a source link.'),
+    ]],
+    ['suggest', 'Suggest or report a post', [
+      P('From a campaign page, or from the Socials page with “New post”:'),
+      UL([B('Suggest a post: ', 'a post you’d like to go out. Give a short title, what it’s about, roughly when, and where. Add a link to your photos and files.'), B('Report a post: ', 'one that’s already out (for example posted straight from Meta). Give the date, the channel and a link, and the next import adds its figures.')]),
+      P('You can edit or withdraw a suggestion until the comms team picks it up. After that, add a comment instead.'),
+      go2('socials', 'Go to Socials'),
+    ]],
+    ['oneoff', 'One-off posts and requests', [
+      P('Need something out and not sure which campaign it belongs to, or it isn’t part of one? You don’t have to know.'),
+      OL(['Go to Socials and tap “New post”.', 'Choose “Suggest a post” (or switch to “Report a post” if it’s already out).', 'In Campaign, pick one from the list, or leave it on “No campaign / not sure yet”.', 'Say what’s needed and put the date it must go out in “When”. Add a link to any photos or videos.', 'Send it.']),
+      P('It lands in the comms Inbox. Blanka or Dan pick it up, and whoever gets there first does it. They’ll file it under a campaign if it fits one, or leave it as a one-off. If the same thing keeps coming up, we’ll suggest starting a campaign.'),
+      P('You can only pick campaigns you’re part of. For anything else, use “No campaign” and we’ll file it.'),
+      go2('socials', 'Go to Socials'),
+    ]],
+    ['inbox', 'Comments and the Inbox', [
+      P('Your Inbox shows suggestions, comments and KPI updates on your campaigns (everything, for the comms team). Open it to read, act on, or archive each item. Archiving only clears it for you.'),
+      P('On any post, tap the comment button to leave a note for the team. The button turns orange while there are comments you haven’t read.'),
+      go2('inbox', 'Go to Inbox'),
+    ]],
+    ['socials', 'See Socials stats', [
+      P('The Socials page shows every post as a calendar or a list (tap the button to switch). The list runs newest first, with posts that have no date yet and concepts folded away at the top. Filter by dates, stage, channel, owner or campaign, or search.'),
+      el('b', { text: 'When do the figures update?' }),
+      UL(['The comms team (Dan or Blanka) imports figures once a month for now: reach, impressions, engagements and clicks from each platform.', 'If you need figures at a particular time, for example for a report or a meeting, tell Dan in advance so the import can be done at the right moment.', 'Website figures come from Google Analytics, separately from the monthly imports.']),
+      go2('socials', 'Go to Socials'),
+    ]],
+    ['stats', 'See campaign stats', [
+      P('Open a campaign from the Campaigns page. From top to bottom you’ll see:'),
+      UL(['KPI tiles: where each KPI is up to, and any qualitative feedback.', 'Comms results: posts out against target, reach, engagements, clicks, and boost spend.', 'A table by channel, plus website figures (visitors, page views, sign-ups).', 'The campaign’s posts, and a history of KPI updates.']),
+      P('Figures are as fresh as the last monthly import (see “See Socials stats”). Need them for a specific date? Tell Dan in advance.'),
+      go2('campaigns', 'Go to Campaigns'),
+    ]],
+    ['media', 'Photos and videos', [
+      P('Real photos and videos of real people and places are what work best. Send them with every post suggestion if you can, as a link in “Photos / files / link”.'),
+      UL(['Put them in your campaign’s folder (add the link under “Brief & folder”).', 'Say who’s in the photo and where it was taken, and check people are happy to be photographed.', 'If you send nothing, we may use generic KP or stock images. That’s OK sometimes, but expect the post to feel less personal.']),
+    ]],
+    ['brand', 'KP brand and voice', [
+      note('Draft, put together from the website and the newsletters. The comms team will confirm and add to it.'),
+      el('b', { text: 'Voice' }),
+      UL(['NZ English, with macrons on te reo (Kaipātiki, whānau, mahi, Aotearoa).', 'Warm, plain, community tone. Short paragraphs. Talk to “you”, and say “we”.', 'Light humour is fine.', 'Name the suburb or place, and keep it short.']),
+      el('b', { text: 'Look' }),
+      UL(['Fonts: Work Sans for headings and body; Rubik for buttons and links.', 'Colours: green #157700 (deep green #0E5000), lime #C0D72F, gold #EBAD2C for buttons, charcoal #2F2E3D, sky blue #71B9EA.', 'Photography: pōhutukawa and bush. Tagline: “share in nature’s revival”.', 'Add alt text to every image: one plain sentence saying what’s in it.']),
+    ]],
+    ['help', 'Something not working, or a good idea?', [
+      P('Tap “Feedback” (top right) and tell us. It goes straight to the comms team’s Inbox.'),
+    ]],
+  ];
+  return el('section', {}, [
+    el('h1', { text: 'How it works' }),
+    el('p', { class: 'muted', text: 'Tap a heading to open it. One for each thing you might want to do in this app.' }),
+    ...sections.map(([id, title, body]) => sec(id, title, body)),
+  ]);
+}
+
 /* ------------------------------------------------ inbox */
 function isUnread(id) { return !(S.me && S.me.inbox && S.me.inbox[id]); }
 /** Marks inbox items read / done (archived) / '' (unread) for me; updates the page at once, saves in the background. */
@@ -999,7 +1159,7 @@ function inboxItems() {
   S.D.posts.forEach(p => { if (p.by && p.by.id === S.me.id) myPosts.add(p.id); });
   const mineC = tag => S.me.comms || isMine(camp(tag) || {});
   const items = [];
-  S.D.posts.filter(p => p.stage === 'suggested').forEach(p => { if (p.campaigns.some(mineC)) items.push({ id: itemId.s(p), at: p.suggestedOn, kind: 'suggest', p }); });
+  S.D.posts.filter(p => p.stage === 'suggested').forEach(p => { if (p.campaigns.length ? p.campaigns.some(mineC) : (S.me.comms || (p.by && p.by.id === S.me.id))) items.push({ id: itemId.s(p), at: p.suggestedOn, kind: 'suggest', p }); });
   S.D.comments.forEach(c => { if (mineC(c.campaign) || myPosts.has(c.post)) items.push({ id: itemId.c(c), at: c.at, kind: 'comment', c }); });
   S.D.progress.forEach(e => { if (mineC(e.campaign) && e.at && e.by) items.push({ id: itemId.e(e), at: e.at, kind: 'kpi', e }); });
   (S.feedback || []).forEach(fb => items.push({ id: fb.id, at: fb.at, kind: 'feedback', f: fb }));
@@ -1021,7 +1181,7 @@ function inboxView() {
     const read = () => { if (i.isNew) mark([i.id], 'read'); };
     if (i.kind === 'suggest') {
       const p = i.p;
-      main = [el('b', { text: (i.mine ? 'You' : p.by ? p.by.name : 'Someone') + (p.reported ? ' reported a post' : ' suggested a post') }), ' for ' + cName(p.campaigns[0]), el('div', { class: 'small muted', text: '“' + p.title + '”' + (p.date ? ' · ' + fmtDate(p.date) : '') + (p.channels.length ? ' · ' + p.channels.map(c => c.channel || 'channel tbc').join(', ') : '') })];
+      main = [el('b', { text: (i.mine ? 'You' : p.by ? p.by.name : 'Someone') + (p.reported ? ' reported a post' : ' suggested a post') }), (p.campaigns.length ? ' for ' + cName(p.campaigns[0]) : ' (no campaign yet)'), el('div', { class: 'small muted', text: '“' + p.title + '”' + (p.date ? ' · ' + fmtDate(p.date) : '') + (p.channels.length ? ' · ' + p.channels.map(c => c.channel || 'channel tbc').join(', ') : '') })];
       if (S.me.comms) acts = [el('button', { class: 'btn sm pri', type: 'button', text: 'Accept', onclick: e => act(e.target, 'acceptSuggestion', [p.id], 'Accepted: it’s in Socials as Not Started').then(() => mark([i.id], 'done')) }),
         el('button', { class: 'btn sm', type: 'button', text: 'Not now', onclick: e => act(e.target, 'declineSuggestion', [p.id], 'Declined').then(() => mark([i.id], 'done')) })];
       acts.push(el('button', { class: 'btn sm', type: 'button', onclick: () => { read(); openPost(p); } }, [L('chat', 'Comment')]));
