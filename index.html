@@ -113,6 +113,9 @@ th:first-child, td:first-child { text-align: left; } th { color: var(--muted); f
 .gtable th { color: var(--muted); font-weight: 600; }
 .gtable th:first-child, .gtable td:first-child { position: sticky; left: 0; background: var(--paper); }
 .gquiz button { display: block; width: 100%; text-align: left; margin: 4px 0; }
+.gquiz button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.gquiz button[aria-pressed="true"]::before { content: "✓ "; }
+.gquiz .gres { margin-top: 12px; border: 2px solid var(--accent); }
 .gnote { border: 1px dashed var(--line); border-radius: 10px; padding: 8px 10px; }
 .loose { margin-bottom: 10px; }
 .loose summary { cursor: pointer; font-weight: 600; }
@@ -1030,7 +1033,8 @@ function guideView() {
   ]));
 
   /* which mode? */
-  const ans = [null, null, null, null], result = el('div', { class: 'card', style: 'display:none' });
+  /* answers kept in S so the 2-minute refresh doesn't wipe them */
+  const ans = S.quizAns = S.quizAns || [null, null, null, null], result = el('div', { class: 'card gres', role: 'status', 'aria-live': 'polite' });
   const qs = [
     ['Who is best placed to write about it?', ['I know it best and I’m happy to write it', 'I know it best, but I’d like help with the words', 'I’d rather someone else wrote it']],
     ['How much time can you give it?', ['A bit each week', 'A few hours up front, then little', 'Almost none']],
@@ -1038,7 +1042,8 @@ function guideView() {
     ['Will you be getting photos and videos anyway?', ['Yes, and they’ll be good', 'Some', 'No, or not sure']],
   ];
   const showResult = () => {
-    if (ans.some(a => a === null)) return;
+    const left = ans.filter(a => a === null).length;
+    if (left) { result.replaceChildren(el('b', { text: 'Your suggested mode will show here' }), P(left === 4 ? 'Tap one answer for each question above.' : left + ' more question' + (left > 1 ? 's' : '') + ' to go.')); return; }
     const avg = (ans[0] + ans[1] + ans[2]) / 3;
     let m = avg < 0.5 ? 1 : avg < 1.2 ? 2 : avg < 1.8 ? 3 : 4;
     const kids = [];
@@ -1048,12 +1053,12 @@ function guideView() {
     else if (ans[3] === 2) kids.push(P('Heads up: with no photos or videos from you, we may have to use generic KP or stock images. That’s fine sometimes, but real images and videos are better, so try to capture a few.'));
     const names = { 1: 'Mode 1: you do it all', 2: 'Mode 2: you prepare, we approve', 3: 'Mode 3: you send the raw material, we make it', 4: 'Mode 4: we do it all' };
     result.replaceChildren(el('b', { text: 'Suggested: ' + names[m] }), ...kids, el('p', { class: 'small muted', text: 'A starting point only. Talk to the comms team to confirm.' }));
-    result.style.display = '';
   };
   const quiz = el('div', { class: 'gquiz' }, qs.map(([q, opts], qi) => el('div', {}, [el('p', { style: 'margin-top:8px' }, el('b', { text: (qi + 1) + '. ' + q }))].concat(opts.map((o, oi) => el('button', {
     class: 'btn', type: 'button', 'aria-pressed': ans[qi] === oi ? 'true' : 'false', text: o,
     onclick: e => { ans[qi] = oi; Array.from(e.target.parentNode.querySelectorAll('button')).forEach((b, j) => b.setAttribute('aria-pressed', j === oi ? 'true' : 'false')); showResult(); },
-  }))))).concat([result]));
+  }))))).concat([result, el('button', { class: 'btn sm', type: 'button', text: 'Start again', onclick: () => { S.quizAns = null; render(); } })]));
+  showResult();
 
   const sections = [
     ['modes', 'Who does what: the four modes, and how we work', [
