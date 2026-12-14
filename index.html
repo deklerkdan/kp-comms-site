@@ -955,7 +955,7 @@ function socialsView() {
       sel('All owners', S.sown, owners.map(o => [o, o]), v => { S.sown = v; }),
       sel('All campaigns', S.scamp, camps.map(c => [c.tag, c.name + (isFinished(c) ? ' (finished)' : '')]), v => { S.scamp = v; }),
     ]),
-    el('p', { class: 'small muted', text: shown.length + ' post' + (shown.length === 1 ? '' : 's') }),
+    el('p', { class: 'small muted', text: shown.length + ' post' + (shown.length === 1 ? '' : 's') + (S.D.figuresAt ? ' · Figures last imported ' + fmtWhen(S.D.figuresAt) : '') }),
     isList ? socialsList(shown) : socialsCal(shown, from),
     S.me.comms ? el('p', { class: 'note', text: 'Changes to posts are made in the KP Socials Tracker sheet; the app picks them up within a minute or so.' }) : '',
   ]);
@@ -1122,7 +1122,7 @@ function guideView() {
     ['stats', 'See campaign stats', [
       P('Open a campaign from the Campaigns page. From top to bottom you’ll see:'),
       UL(['KPI tiles: where each KPI is up to, and any qualitative feedback.', 'Comms results: posts out against target, reach, engagements, clicks, and boost spend.', 'A table by channel, plus website figures (visitors, page views, sign-ups).', 'The campaign’s posts, and a history of KPI updates.']),
-      P('Figures are as fresh as the last monthly import (see “See Socials stats”). Need them for a specific date? Tell Dan in advance.'),
+      P('Figures are as fresh as the last monthly import. The Socials page shows the date of the last one (“Figures last imported …”). Need them for a specific date? Tell Dan in advance.'),
       go2('campaigns', 'Go to Campaigns'),
     ]],
     ['media', 'Photos and videos', [
